@@ -1,0 +1,7 @@
+[
+  {"id": "bitcoin", "symbol": "BTC", "name": "Bitcoin", "image": "https://coin-images.coingecko.com/coins/images/1/large/bitcoin.png", "price": 95000, "change_24h": 1.25},
+  {"id": "ethereum", "symbol": "ETH", "name": "Ethereum", "image": "https://coin-images.coingecko.com/coins/images/279/large/ethereum.png", "price": 3400, "change_24h": -0.85},
+  {"id": "tether", "symbol": "USDT", "name": "Tether", "image": "https://coin-images.coingecko.com/coins/images/325/large/Tether.png", "price": 1, "change_24h": 0.01},
+  {"id": "solana", "symbol": "SOL", "name": "Solana", "image": "https://coin-images.coingecko.com/coins/images/4128/large/solana.png", "price": 180, "change_24h": 3.4},
+  {"id": "ripple", "symbol": "XRP", "name": "XRP", "image": "https://coin-images.coingecko.com/coins/images/44/large/xrp-symbol-white-128.png", "price": 2.1, "change_24h": -2.1}
+]
