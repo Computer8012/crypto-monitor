@@ -1,25 +1,1056 @@
 <!DOCTYPE html>
 <html lang="uk">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Крипто-монітор</title>
-  <!-- Telegram Mini App library: gives theme colors, user info, etc. -->
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Crypto Monitor</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="style.css">
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #ffffff);
+      --card-bg: var(--tg-theme-secondary-bg-color, #f4f4f5);
+      --text: var(--tg-theme-text-color, #111827);
+      --hint: var(--tg-theme-hint-color, #6b7280);
+      --accent: var(--tg-theme-button-color, #2563eb);
+      --border: rgba(128, 128, 128, 0.25);
+      --green: #16a34a;
+      --red: #dc2626;
+      --gold: #eab308;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      padding: 12px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .app {
+      max-width: 480px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Верхняя панель */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 36px;
+    }
+
+    .icon-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--card-bg);
+      color: var(--text);
+      border: 1.5px solid var(--border);
+      border-radius: 999px;
+      height: 36px;
+      padding: 0 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+      gap: 4px;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .star-btn {
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      font-size: 22px;
+      line-height: 1;
+    }
+
+    .star-btn.active {
+      color: var(--gold);
+      border-color: var(--gold);
+    }
+
+    .icon {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .search-box {
+      position: relative;
+      flex: 1;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--hint);
+      pointer-events: none;
+    }
+
+    .search-box input {
+      width: 100%;
+      padding: 8px 12px 8px 34px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: var(--card-bg);
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+
+    .search-box input:focus {
+      border-color: var(--accent);
+    }
+
+    .logo-box {
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+      padding: 6px 10px;
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      color: var(--hint);
+      flex-shrink: 0;
+    }
+
+    .divider {
+      border: none;
+      border-top: 1.5px solid var(--border);
+    }
+
+    /* Карточки-плитки главной страницы */
+    .card {
+      background: var(--card-bg);
+      border: 1.5px solid var(--border);
+      border-radius: 20px;
+      padding: 14px 16px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .card-header h2 {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .add-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1.5px solid var(--text);
+      background: transparent;
+      color: var(--text);
+      font-size: 20px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .add-btn:active {
+      transform: scale(0.94);
+    }
+
+    .coin-list {
+      max-height: 255px;
+      overflow-y: auto;
+    }
+
+    .coin-row {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1.2fr auto;
+      align-items: center;
+      padding: 10px 4px;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+      gap: 8px;
+      cursor: pointer;
+      border-radius: 8px;
+    }
+
+    .coin-row:hover {
+      background: rgba(128, 128, 128, 0.08);
+    }
+
+    .coin-row:last-child {
+      border-bottom: none;
+    }
+
+    .coin-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+    }
+
+    .coin-rank {
+      color: var(--hint);
+      font-weight: 500;
+      min-width: 20px;
+    }
+
+    .coin-change {
+      text-align: center;
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+
+    .coin-price {
+      text-align: right;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .remove-btn {
+      background: none;
+      border: none;
+      color: var(--hint);
+      font-size: 18px;
+      cursor: pointer;
+      padding: 2px 6px;
+    }
+
+    .state-msg {
+      text-align: center;
+      color: var(--hint);
+      font-size: 14px;
+      padding: 20px 0;
+    }
+
+    /* ВТОРАЯ СТРАНИЦА: Детали криптовалюты */
+    .detail-hero {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 4px 2px;
+      gap: 12px;
+    }
+
+    .detail-ticker {
+      font-size: 28px;
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: 0.5px;
+    }
+
+    .detail-name {
+      font-size: 15px;
+      color: var(--hint);
+      margin-top: 4px;
+      font-weight: 500;
+    }
+
+    .detail-price-box {
+      text-align: right;
+    }
+
+    .detail-price {
+      font-size: 26px;
+      font-weight: 800;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .detail-change {
+      font-size: 15px;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    /* Блок Mcap / 24h Volume / ATH */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      padding: 8px 2px;
+    }
+
+    .metric-item {
+      background: var(--card-bg);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .metric-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--hint);
+    }
+
+    .metric-value {
+      font-size: 14px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      word-break: break-word;
+    }
+
+    /* График и переключатель периодов */
+    .chart-card {
+      background: var(--card-bg);
+      border: 1.5px solid var(--border);
+      border-radius: 20px;
+      padding: 14px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .chart-hover-info {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--hint);
+      min-height: 18px;
+      padding: 0 4px;
+    }
+
+    .chart-wrapper {
+      width: 100%;
+      height: 190px;
+      position: relative;
+    }
+
+    .chart-wrapper svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      touch-action: none;
+    }
+
+    .timeframe-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-top: 1.5px solid var(--border);
+      padding-top: 8px;
+    }
+
+    .tf-btn {
+      background: none;
+      border: none;
+      border-right: 1.5px solid var(--border);
+      color: var(--hint);
+      font-size: 14px;
+      font-weight: 700;
+      padding: 6px 0;
+      cursor: pointer;
+    }
+
+    .tf-btn:last-child {
+      border-right: none;
+    }
+
+    .tf-btn.active {
+      color: var(--accent);
+    }
+
+    /* Модальное окно добавления в избранное */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .modal {
+      background: var(--bg);
+      color: var(--text);
+      width: 100%;
+      max-width: 400px;
+      border-radius: 20px;
+      padding: 16px;
+      border: 1.5px solid var(--border);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .close-btn {
+      background: none;
+      border: none;
+      font-size: 24px;
+      color: var(--hint);
+      cursor: pointer;
+    }
+
+    #modal-search {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--card-bg);
+      color: var(--text);
+      margin-bottom: 10px;
+      outline: none;
+    }
+
+    .modal-list {
+      max-height: 240px;
+      overflow-y: auto;
+    }
+
+    .modal-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+    }
+  </style>
 </head>
 <body>
-  <header>
-    <h1>Крипто-монітор</h1>
-    <input id="search" type="text" placeholder="Пошук монети...">
-  </header>
+  <!-- ЭКРАН 1: Главная страница -->
+  <div id="home-view" class="app">
+    <header class="topbar">
+      <button id="lang-btn" class="icon-btn" type="button">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="2" y1="12" x2="22" y2="12"></line>
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+        </svg>
+        <span id="lang-label">UA</span>
+      </button>
 
-  <main>
-    <ul id="coin-list">
-      <!-- Coins are added here by app.js -->
-    </ul>
-  </main>
+      <div class="search-box">
+        <svg class="icon search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input id="search-input" type="text" placeholder="Пошук монети (BTC, ETH...)" autocomplete="off" />
+      </div>
 
-  <script src="app.js"></script>
+      <div class="logo-box">LOGO</div>
+    </header>
+
+    <hr class="divider" />
+
+    <!-- Карточка результатов поиска (появляется при вводе в поиск) -->
+    <section id="search-results-card" class="card hidden">
+      <div class="card-header">
+        <h2 id="search-title">Результати пошуку:</h2>
+      </div>
+      <div id="search-list" class="coin-list"></div>
+    </section>
+
+    <!-- Плитка Топ 10 -->
+    <section id="top-card" class="card">
+      <div class="card-header">
+        <h2 id="top-title">Топ 10 криптовалют:</h2>
+      </div>
+      <div id="top-list" class="coin-list">
+        <div class="state-msg">Завантаження...</div>
+      </div>
+    </section>
+
+    <!-- Плитка Обрані -->
+    <section id="fav-card" class="card">
+      <div class="card-header">
+        <h2 id="fav-title">Обрані криптовалюти</h2>
+        <button id="open-modal-btn" class="add-btn" type="button">+</button>
+      </div>
+      <div id="fav-list" class="coin-list">
+        <div class="state-msg">Список порожній</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ЭКРАН 2: Детальная страница криптовалюты -->
+  <div id="detail-view" class="app hidden">
+    <header class="topbar">
+      <button id="back-btn" class="icon-btn" type="button" aria-label="Назад">
+        <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="19" y1="12" x2="5" y2="12"></line>
+          <polyline points="12 19 5 12 12 5"></polyline>
+        </svg>
+      </button>
+
+      <button id="detail-star-btn" class="icon-btn star-btn" type="button" title="В обране">☆</button>
+
+      <div class="logo-box">LOGO</div>
+    </header>
+
+    <hr class="divider" />
+
+    <!-- Тикер, название, курс и изменение 24ч -->
+    <section class="detail-hero">
+      <div>
+        <div id="detail-ticker" class="detail-ticker">BTC</div>
+        <div id="detail-name" class="detail-name">Bitcoin</div>
+      </div>
+      <div class="detail-price-box">
+        <div id="detail-price" class="detail-price">$0.00</div>
+        <div id="detail-change" class="detail-change pos">+0.00%</div>
+      </div>
+    </section>
+
+    <hr class="divider" />
+
+    <!-- Mcap, 24h Volume, ATH -->
+    <section class="metrics-grid">
+      <div class="metric-item">
+        <span class="metric-label">Mcap:</span>
+        <span id="detail-mcap" class="metric-value">—</span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-label">24h Volume:</span>
+        <span id="detail-volume" class="metric-value">—</span>
+      </div>
+      <div class="metric-item">
+        <span class="metric-label">ATH:</span>
+        <span id="detail-ath" class="metric-value">$—</span>
+      </div>
+    </section>
+
+    <hr class="divider" />
+
+    <!-- График и выбор интервала (1d, 7d, 30d, max) -->
+    <section class="chart-card">
+      <div class="chart-hover-info">
+        <span id="chart-date-label">—</span>
+        <span id="chart-price-label">—</span>
+      </div>
+      <div id="chart-wrapper" class="chart-wrapper">
+        <div class="state-msg">Завантаження графіка...</div>
+      </div>
+      <div class="timeframe-bar">
+        <button class="tf-btn active" data-days="1" type="button">1d</button>
+        <button class="tf-btn" data-days="7" type="button">7d</button>
+        <button class="tf-btn" data-days="30" type="button">30d</button>
+        <button class="tf-btn" data-days="max" type="button">max</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Модальное окно для кнопки + -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">Додати криптовалюту</h3>
+        <button id="close-modal-btn" class="close-btn" type="button">&times;</button>
+      </div>
+      <input id="modal-search" type="text" placeholder="Введіть тікер або назву..." autocomplete="off" />
+      <div id="modal-list" class="modal-list"></div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    const BACKEND_API_URL = "";
+
+    const I18N = {
+      uk: {
+        searchPlaceholder: "Пошук монети (BTC, ETH...)",
+        searchTitle: "Результати пошуку:",
+        topTitle: "Топ 10 криптовалют:",
+        favTitle: "Обрані криптовалюти",
+        modalTitle: "Додати криптовалюту",
+        modalSearch: "Введіть тікер або назву...",
+        emptyFav: "Натисніть +, щоб додати монети",
+        notFound: "Нічого не знайдено",
+        added: "Додано",
+        chartLoading: "Завантаження графіка..."
+      },
+      en: {
+        searchPlaceholder: "Search coin (BTC, ETH...)",
+        searchTitle: "Search results:",
+        topTitle: "Top 10 cryptocurrencies:",
+        favTitle: "Selected cryptocurrencies",
+        modalTitle: "Add cryptocurrency",
+        modalSearch: "Enter ticker or name...",
+        emptyFav: "Tap + to add coins",
+        notFound: "Nothing found",
+        added: "Added",
+        chartLoading: "Loading chart..."
+      }
+    };
+
+    let currentLang = "uk";
+    let allCoins = [];
+    let favoriteIds = ["bitcoin", "ethereum", "toncoin"];
+    let selectedCoin = null;
+    let selectedDays = "1";
+    const chartCache = {};
+
+    const FALLBACK_COINS = [
+      { id: "bitcoin", symbol: "btc", name: "Bitcoin", current_price: 96400, price_change_percentage_24h: 2.35, market_cap: 1910000000000, total_volume: 38400000000, ath: 108268 },
+      { id: "ethereum", symbol: "eth", name: "Ethereum", current_price: 3420, price_change_percentage_24h: -1.12, market_cap: 412000000000, total_volume: 19200000000, ath: 4878 },
+      { id: "tether", symbol: "usdt", name: "Tether", current_price: 1.00, price_change_percentage_24h: 0.01, market_cap: 138000000000, total_volume: 62000000000, ath: 1.32 },
+      { id: "solana", symbol: "sol", name: "Solana", current_price: 215.4, price_change_percentage_24h: 5.48, market_cap: 102000000000, total_volume: 6800000000, ath: 263 },
+      { id: "binancecoin", symbol: "bnb", name: "BNB", current_price: 685.1, price_change_percentage_24h: 0.84, market_cap: 98500000000, total_volume: 2100000000, ath: 788 },
+      { id: "ripple", symbol: "xrp", name: "XRP", current_price: 2.41, price_change_percentage_24h: -2.05, market_cap: 137000000000, total_volume: 8900000000, ath: 3.40 },
+      { id: "dogecoin", symbol: "doge", name: "Dogecoin", current_price: 0.38, price_change_percentage_24h: 4.12, market_cap: 56000000000, total_volume: 4200000000, ath: 0.73 },
+      { id: "cardano", symbol: "ada", name: "Cardano", current_price: 1.05, price_change_percentage_24h: -0.67, market_cap: 37000000000, total_volume: 1400000000, ath: 3.09 },
+      { id: "toncoin", symbol: "ton", name: "Toncoin", current_price: 6.18, price_change_percentage_24h: 3.19, market_cap: 15700000000, total_volume: 420000000, ath: 8.25 },
+      { id: "avalanche-2", symbol: "avax", name: "Avalanche", current_price: 44.8, price_change_percentage_24h: 1.75, market_cap: 18300000000, total_volume: 790000000, ath: 144.96 }
+    ];
+
+    function formatPrice(price) {
+      if (price == null) return "$—";
+      if (price >= 1) {
+        return "$" + price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+      return "$" + price.toFixed(4);
+    }
+
+    function formatCompactUSD(num) {
+      if (num == null) return "—";
+      if (num >= 1e12) return "$" + (num / 1e12).toFixed(2) + "T";
+      if (num >= 1e9) return "$" + (num / 1e9).toFixed(2) + "B";
+      if (num >= 1e6) return "$" + (num / 1e6).toFixed(2) + "M";
+      if (num >= 1e3) return "$" + (num / 1e3).toFixed(1) + "K";
+      return "$" + num.toFixed(2);
+    }
+
+    async function fetchMarketData() {
+      try {
+        const url = "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false";
+        const response = await fetch(url);
+        if (!response.ok) throw new Error("CoinGecko API error");
+        allCoins = await response.json();
+      } catch (err) {
+        allCoins = FALLBACK_COINS;
+      }
+    }
+
+    async function loadUserFavorites() {
+      if (BACKEND_API_URL && tg?.initData) {
+        try {
+          const res = await fetch(`${BACKEND_API_URL}/api/favorites`, {
+            headers: { "Authorization": `tma ${tg.initData}` }
+          });
+          if (res.ok) {
+            const data = await res.json();
+            favoriteIds = data.favorites || [];
+            return;
+          }
+        } catch (e) {}
+      }
+
+      const saved = localStorage.getItem("crypto_monitor_favs");
+      if (saved) {
+        favoriteIds = JSON.parse(saved);
+      }
+    }
+
+    async function saveUserFavorites() {
+      localStorage.setItem("crypto_monitor_favs", JSON.stringify(favoriteIds));
+
+      if (BACKEND_API_URL && tg?.initData) {
+        await fetch(`${BACKEND_API_URL}/api/favorites`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `tma ${tg.initData}`
+          },
+          body: JSON.stringify({ favorites: favoriteIds })
+        });
+      }
+    }
+
+    function renderCoinList(containerId, coins, isRemovable = false) {
+      const container = document.getElementById(containerId);
+      const t = I18N[currentLang];
+
+      if (!coins.length) {
+        container.innerHTML = `<div class="state-msg">${isRemovable ? t.emptyFav : t.notFound}</div>`;
+        return;
+      }
+
+      container.innerHTML = coins.map((coin, index) => {
+        const change = coin.price_change_percentage_24h ?? 0;
+        const sign = change >= 0 ? "+" : "";
+        const colorClass = change >= 0 ? "pos" : "neg";
+        const removeHtml = isRemovable
+          ? `<button class="remove-btn" data-id="${coin.id}">&times;</button>`
+          : "";
+
+        return `
+          <div class="coin-row" data-coin-id="${coin.id}">
+            <div class="coin-left">
+              <span class="coin-rank">${index + 1}.</span>
+              <span>${coin.symbol.toUpperCase()}</span>
+            </div>
+            <div class="coin-change ${colorClass}">${sign}${change.toFixed(2)}%</div>
+            <div class="coin-price">${formatPrice(coin.current_price)}</div>
+            ${removeHtml}
+          </div>
+        `;
+      }).join("");
+
+      // Переход на 2-ю страницу при клике на любую строку монеты
+      container.querySelectorAll(".coin-row").forEach((row) => {
+        row.addEventListener("click", (e) => {
+          if (e.target.closest(".remove-btn")) return;
+          const coin = allCoins.find((c) => c.id === row.dataset.coinId);
+          if (coin) openDetailView(coin);
+        });
+      });
+
+      if (isRemovable) {
+        container.querySelectorAll(".remove-btn").forEach((btn) => {
+          btn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            const id = btn.dataset.id;
+            favoriteIds = favoriteIds.filter((item) => item !== id);
+            await saveUserFavorites();
+            renderAll();
+          });
+        });
+      }
+    }
+
+    function renderAll() {
+      const query = document.getElementById("search-input").value.trim().toLowerCase();
+      const searchCard = document.getElementById("search-results-card");
+      const topCard = document.getElementById("top-card");
+      const favCard = document.getElementById("fav-card");
+
+      if (query) {
+        searchCard.classList.remove("hidden");
+        topCard.classList.add("hidden");
+        favCard.classList.add("hidden");
+
+        const matches = allCoins.filter(
+          (c) => c.symbol.toLowerCase().includes(query) || c.name.toLowerCase().includes(query)
+        );
+        renderCoinList("search-list", matches.slice(0, 20), false);
+      } else {
+        searchCard.classList.add("hidden");
+        topCard.classList.remove("hidden");
+        favCard.classList.remove("hidden");
+
+        const top10 = allCoins.slice(0, 10);
+        const favCoins = favoriteIds
+          .map((id) => allCoins.find((c) => c.id === id))
+          .filter(Boolean);
+
+        renderCoinList("top-list", top10, false);
+        renderCoinList("fav-list", favCoins, true);
+      }
+    }
+
+    /* ================= ВТОРАЯ СТРАНИЦА (ДЕТАЛИ МОЕНТЫ + ГРАФИК) ================= */
+
+    function updateDetailStar() {
+      if (!selectedCoin) return;
+      const starBtn = document.getElementById("detail-star-btn");
+      const isFav = favoriteIds.includes(selectedCoin.id);
+      starBtn.textContent = isFav ? "★" : "☆";
+      starBtn.classList.toggle("active", isFav);
+    }
+
+    function openDetailView(coin) {
+      selectedCoin = coin;
+      selectedDays = "1";
+
+      document.getElementById("home-view").classList.add("hidden");
+      document.getElementById("detail-view").classList.remove("hidden");
+
+      document.getElementById("detail-ticker").textContent = coin.symbol.toUpperCase();
+      document.getElementById("detail-name").textContent = coin.name;
+      document.getElementById("detail-price").textContent = formatPrice(coin.current_price);
+
+      const change = coin.price_change_percentage_24h ?? 0;
+      const changeEl = document.getElementById("detail-change");
+      changeEl.textContent = `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`;
+      changeEl.className = `detail-change ${change >= 0 ? "pos" : "neg"}`;
+
+      document.getElementById("detail-mcap").textContent = formatCompactUSD(coin.market_cap);
+      document.getElementById("detail-volume").textContent = formatCompactUSD(coin.total_volume);
+      document.getElementById("detail-ath").textContent = formatPrice(coin.ath);
+
+      updateDetailStar();
+
+      document.querySelectorAll(".tf-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.days === "1");
+      });
+
+      if (tg?.BackButton) {
+        tg.BackButton.show();
+      }
+
+      loadAndRenderChart(coin.id, "1");
+    }
+
+    function closeDetailView() {
+      selectedCoin = null;
+      document.getElementById("detail-view").classList.add("hidden");
+      document.getElementById("home-view").classList.remove("hidden");
+      if (tg?.BackButton) {
+        tg.BackButton.hide();
+      }
+      renderAll();
+    }
+
+    // Резервный график вокруг текущей цены, если CoinGecko временно ограничит запросы
+    function generateFallbackSeries(coin, days) {
+      const count = 40;
+      const now = Date.now();
+      const spanMs = days === "max" ? 365 * 5 * 86400000 : Number(days) * 86400000;
+      const points = [];
+      let price = coin.current_price * (days === "max" ? 0.15 : 0.94);
+
+      for (let i = 0; i < count; i++) {
+        const t = now - spanMs + (spanMs * i) / (count - 1);
+        if (i === count - 1) {
+          price = coin.current_price;
+        } else {
+          const wave = Math.sin(i * 0.55) * 0.025 + Math.cos(i * 0.25) * 0.015;
+          price = price * (1 + wave) + (coin.current_price - price) * 0.08;
+        }
+        points.push([t, Math.max(price, 0.0001)]);
+      }
+      return points;
+    }
+
+    async function loadAndRenderChart(coinId, days) {
+      const wrapper = document.getElementById("chart-wrapper");
+      wrapper.innerHTML = `<div class="state-msg">${I18N[currentLang].chartLoading}</div>`;
+
+      const cacheKey = `${coinId}_${days}`;
+      let prices = chartCache[cacheKey];
+
+      if (!prices) {
+        try {
+          const url = `https://api.coingecko.com/api/v3/coins/${coinId}/market_chart?vs_currency=usd&days=${days}`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error("Chart API limit");
+          const data = await res.json();
+          prices = data.prices;
+          chartCache[cacheKey] = prices;
+        } catch (err) {
+          prices = generateFallbackSeries(selectedCoin, days);
+        }
+      }
+
+      drawSvgChart(prices, days);
+    }
+
+    function drawSvgChart(prices, days) {
+      const wrapper = document.getElementById("chart-wrapper");
+      if (!prices || prices.length < 2) {
+        wrapper.innerHTML = `<div class="state-msg">${I18N[currentLang].notFound}</div>`;
+        return;
+      }
+
+      const width = 360;
+      const height = 180;
+      const padTop = 10;
+      const padBottom = 10;
+
+      const values = prices.map((p) => p[1]);
+      const minVal = Math.min(...values);
+      const maxVal = Math.max(...values);
+      const range = maxVal - minVal || 1;
+
+      const isPositive = values[values.length - 1] >= values[0];
+      const strokeColor = isPositive ? "#16a34a" : "#dc2626";
+
+      const coords = prices.map((p, idx) => {
+        const x = (idx / (prices.length - 1)) * width;
+        const y = padTop + ((maxVal - p[1]) / range) * (height - padTop - padBottom);
+        return { x, y, ts: p[0], val: p[1] };
+      });
+
+      const linePath = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+      const areaPath = `${linePath} L${width},${height} L0,${height} Z`;
+
+      wrapper.innerHTML = `
+        <svg id="price-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.28" />
+              <stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.0" />
+            </linearGradient>
+          </defs>
+          <path d="${areaPath}" fill="url(#chartGrad)" />
+          <path d="${linePath}" fill="none" stroke="${strokeColor}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+          <line id="hover-line" x1="0" y1="0" x2="0" y2="${height}" stroke="gray" stroke-width="1" stroke-dasharray="3,3" class="hidden" />
+          <circle id="hover-dot" cx="0" cy="0" r="4.5" fill="${strokeColor}" class="hidden" />
+        </svg>
+      `;
+
+      const dateLabel = document.getElementById("chart-date-label");
+      const priceLabel = document.getElementById("chart-price-label");
+      const lastPoint = coords[coords.length - 1];
+
+      const formatTs = (ts) => {
+        const d = new Date(ts);
+        if (days === "1") {
+          return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        }
+        return d.toLocaleDateString([], { day: "2-digit", month: "short", year: days === "max" ? "2-digit" : undefined });
+      };
+
+      dateLabel.textContent = formatTs(lastPoint.ts);
+      priceLabel.textContent = formatPrice(lastPoint.val);
+
+      const svg = document.getElementById("price-svg");
+      const hoverLine = document.getElementById("hover-line");
+      const hoverDot = document.getElementById("hover-dot");
+
+      const handlePointer = (clientX) => {
+        const rect = svg.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const idx = Math.round(ratio * (coords.length - 1));
+        const pt = coords[idx];
+
+        hoverLine.setAttribute("x1", pt.x);
+        hoverLine.setAttribute("x2", pt.x);
+        hoverLine.classList.remove("hidden");
+
+        hoverDot.setAttribute("cx", pt.x);
+        hoverDot.setAttribute("cy", pt.y);
+        hoverDot.classList.remove("hidden");
+
+        dateLabel.textContent = formatTs(pt.ts);
+        priceLabel.textContent = formatPrice(pt.val);
+      };
+
+      svg.addEventListener("pointermove", (e) => handlePointer(e.clientX));
+      svg.addEventListener("pointerdown", (e) => handlePointer(e.clientX));
+    }
+
+    function applyLanguage() {
+      const t = I18N[currentLang];
+      document.getElementById("lang-label").textContent = currentLang.toUpperCase();
+      document.getElementById("search-input").placeholder = t.searchPlaceholder;
+      document.getElementById("search-title").textContent = t.searchTitle;
+      document.getElementById("top-title").textContent = t.topTitle;
+      document.getElementById("fav-title").textContent = t.favTitle;
+      document.getElementById("modal-title").textContent = t.modalTitle;
+      document.getElementById("modal-search").placeholder = t.modalSearch;
+      renderAll();
+    }
+
+    function renderModalList() {
+      const q = document.getElementById("modal-search").value.trim().toLowerCase();
+      const list = document.getElementById("modal-list");
+      const filtered = allCoins.filter(
+        (c) => c.symbol.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
+      );
+
+      list.innerHTML = filtered.slice(0, 20).map((coin) => {
+        const alreadyAdded = favoriteIds.includes(coin.id);
+        return `
+          <div class="modal-item" data-id="${coin.id}">
+            <span><strong>${coin.symbol.toUpperCase()}</strong> — ${coin.name}</span>
+            <span>${alreadyAdded ? I18N[currentLang].added : "+"}</span>
+          </div>
+        `;
+      }).join("");
+
+      list.querySelectorAll(".modal-item").forEach((item) => {
+        item.addEventListener("click", async () => {
+          const id = item.dataset.id;
+          if (!favoriteIds.includes(id)) {
+            favoriteIds.push(id);
+            await saveUserFavorites();
+            renderAll();
+            renderModalList();
+          }
+        });
+      });
+    }
+
+    /* События */
+    document.getElementById("lang-btn").addEventListener("click", () => {
+      currentLang = currentLang === "uk" ? "en" : "uk";
+      applyLanguage();
+    });
+
+    document.getElementById("search-input").addEventListener("input", renderAll);
+
+    document.getElementById("back-btn").addEventListener("click", closeDetailView);
+    if (tg?.BackButton) {
+      tg.BackButton.onClick(closeDetailView);
+    }
+
+    document.getElementById("detail-star-btn").addEventListener("click", async () => {
+      if (!selectedCoin) return;
+      const id = selectedCoin.id;
+      if (favoriteIds.includes(id)) {
+        favoriteIds = favoriteIds.filter((item) => item !== id);
+      } else {
+        favoriteIds.push(id);
+      }
+      updateDetailStar();
+      await saveUserFavorites();
+    });
+
+    document.querySelectorAll(".tf-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!selectedCoin) return;
+        selectedDays = btn.dataset.days;
+        document.querySelectorAll(".tf-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        loadAndRenderChart(selectedCoin.id, selectedDays);
+      });
+    });
+
+    document.getElementById("open-modal-btn").addEventListener("click", () => {
+      document.getElementById("modal-backdrop").classList.remove("hidden");
+      renderModalList();
+    });
+
+    document.getElementById("close-modal-btn").addEventListener("click", () => {
+      document.getElementById("modal-backdrop").classList.add("hidden");
+    });
+
+    document.getElementById("modal-search").addEventListener("input", renderModalList);
+
+    (async function init() {
+      applyLanguage();
+      await fetchMarketData();
+      await loadUserFavorites();
+      renderAll();
+    })();
+  </script>
 </body>
 </html>

@@ -1,60 +1,278 @@
-/* Telegram passes its theme colors as CSS variables (--tg-theme-...).
-   The second value is a fallback for opening the page in a normal browser. */
-body {
-  margin: 0;
-  padding: 16px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background: var(--tg-theme-bg-color, #ffffff);
-  color: var(--tg-theme-text-color, #000000);
+:root {
+  --bg: var(--tg-theme-bg-color, #ffffff);
+  --card-bg: var(--tg-theme-secondary-bg-color, #f4f4f5);
+  --text: var(--tg-theme-text-color, #111827);
+  --hint: var(--tg-theme-hint-color, #6b7280);
+  --accent: var(--tg-theme-button-color, #2563eb);
+  --accent-text: var(--tg-theme-button-text-color, #ffffff);
+  --border: rgba(128, 128, 128, 0.25);
+  --green: #16a34a;
+  --red: #dc2626;
 }
 
-h1 {
-  font-size: 22px;
-  margin: 0 0 12px;
-}
-
-#search {
-  width: 100%;
+* {
   box-sizing: border-box;
-  padding: 10px 12px;
-  border: none;
-  border-radius: 10px;
-  font-size: 16px;
-  background: var(--tg-theme-secondary-bg-color, #f0f0f0);
-  color: inherit;
-}
-
-#coin-list {
-  list-style: none;
+  margin: 0;
   padding: 0;
-  margin: 16px 0 0;
 }
 
-.coin {
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg);
+  color: var(--text);
+  padding: 12px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app {
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Верхняя панель */
+.topbar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--tg-theme-secondary-bg-color, #eeeeee);
+  gap: 10px;
 }
 
-.coin img {
-  width: 32px;
-  height: 32px;
+.lang-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--card-bg);
+  color: var(--text);
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
-.coin-name {
+.icon {
+  width: 18px;
+  height: 18px;
+}
+
+.search-box {
+  position: relative;
   flex: 1;
 }
 
-.coin-symbol {
-  color: var(--tg-theme-hint-color, #888888);
+.search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--hint);
+  pointer-events: none;
+}
+
+.search-box input {
+  width: 100%;
+  padding: 8px 12px 8px 34px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--card-bg);
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+}
+
+.search-box input:focus {
+  border-color: var(--accent);
+}
+
+.logo-box {
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.5px;
+  padding: 6px 10px;
+  border: 1.5px dashed var(--border);
+  border-radius: 10px;
+  color: var(--hint);
+  flex-shrink: 0;
+}
+
+.divider {
+  border: none;
+  border-top: 1.5px solid var(--border);
+}
+
+/* Карточки-плитки */
+.card {
+  background: var(--card-bg);
+  border: 1.5px solid var(--border);
+  border-radius: 20px;
+  padding: 14px 16px;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.card-header h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.add-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text);
+  background: transparent;
+  color: var(--text);
+  font-size: 20px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.add-btn:active {
+  transform: scale(0.94);
+}
+
+/* Список монет внутри карточки */
+.coin-list {
+  max-height: 255px; /* Помещается ~6 строк как на макете, остальные прокручиваются */
+  overflow-y: auto;
+}
+
+.coin-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1.2fr auto;
+  align-items: center;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  gap: 8px;
+}
+
+.coin-row:last-child {
+  border-bottom: none;
+}
+
+.coin-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.coin-rank {
+  color: var(--hint);
+  font-weight: 500;
+  min-width: 20px;
+}
+
+.coin-change {
+  text-align: center;
+  font-weight: 600;
   font-size: 13px;
 }
 
+.pos { color: var(--green); }
+.neg { color: var(--red); }
+
 .coin-price {
   text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.up { color: #2e9e4f; }
-.down { color: #d64545; }
+.remove-btn {
+  background: none;
+  border: none;
+  color: var(--hint);
+  font-size: 16px;
+  cursor: pointer;
+  padding-left: 4px;
+}
+
+.state-msg {
+  text-align: center;
+  color: var(--hint);
+  font-size: 14px;
+  padding: 20px 0;
+}
+
+/* Модальное окно */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 100;
+}
+
+.hidden {
+  display: none;
+}
+
+.modal {
+  background: var(--bg);
+  color: var(--text);
+  width: 100%;
+  max-width: 400px;
+  border-radius: 20px;
+  padding: 16px;
+  border: 1.5px solid var(--border);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.close-btn {
+  background: none;
+  border: none;
+  font-size: 24px;
+  color: var(--hint);
+  cursor: pointer;
+}
+
+#modal-search {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--card-bg);
+  color: var(--text);
+  margin-bottom: 10px;
+  outline: none;
+}
+
+.modal-list {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.modal-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.modal-item:hover {
+  background: var(--card-bg);
+}
