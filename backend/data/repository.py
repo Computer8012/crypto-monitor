@@ -1,4 +1,5 @@
 """SQLite storage for users and their favorites (ТП 3.2)."""
+import os
 import sqlite3
 from datetime import datetime, timezone
 
@@ -26,6 +27,10 @@ def _now() -> str:
 class Repository:
     def __init__(self, db_path: str):
         self.db_path = db_path
+        # Create the folder for the database file if it does not exist (e.g. /data on hosting)
+        folder = os.path.dirname(db_path)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
         self._conn = sqlite3.connect(db_path, check_same_thread=False)
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.executescript(SCHEMA)

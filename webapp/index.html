@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Crypto Monitor</title>
+  <title>Крипто-бурмалда</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -437,6 +437,18 @@
       border-bottom: 1px solid var(--border);
       cursor: pointer;
     }
+
+    /* Рядок «Дані станом на ГГ:ХХ» (ТЗ 3.1.1) */
+    .data-status {
+      font-size: 12px;
+      color: var(--hint);
+      text-align: center;
+      min-height: 14px;
+    }
+
+    .data-status.stale {
+      color: var(--red);
+    }
   </style>
 </head>
 <body>
@@ -464,6 +476,8 @@
     </header>
 
     <hr class="divider" />
+
+    <div class="data-status"></div>
 
     <!-- Карточка результатов поиска (появляется при вводе в поиск) -->
     <section id="search-results-card" class="card hidden">
@@ -526,25 +540,7 @@
 
     <hr class="divider" />
 
-    <!-- Mcap, 24h Volume, ATH -->
-    <section class="metrics-grid">
-      <div class="metric-item">
-        <span class="metric-label">Mcap:</span>
-        <span id="detail-mcap" class="metric-value">—</span>
-      </div>
-      <div class="metric-item">
-        <span class="metric-label">24h Volume:</span>
-        <span id="detail-volume" class="metric-value">—</span>
-      </div>
-      <div class="metric-item">
-        <span class="metric-label">ATH:</span>
-        <span id="detail-ath" class="metric-value">$—</span>
-      </div>
-    </section>
-
-    <hr class="divider" />
-
-    <!-- График и выбор интервала (1d, 7d, 30d, max) -->
+    <!-- График и выбор интервала (ТП 3.5: 1d, 7d, 30d, 1y) -->
     <section class="chart-card">
       <div class="chart-hover-info">
         <span id="chart-date-label">—</span>
@@ -554,12 +550,14 @@
         <div class="state-msg">Завантаження графіка...</div>
       </div>
       <div class="timeframe-bar">
-        <button class="tf-btn active" data-days="1" type="button">1d</button>
-        <button class="tf-btn" data-days="7" type="button">7d</button>
-        <button class="tf-btn" data-days="30" type="button">30d</button>
-        <button class="tf-btn" data-days="max" type="button">max</button>
+        <button class="tf-btn active" data-period="1d" type="button">1д</button>
+        <button class="tf-btn" data-period="7d" type="button">7д</button>
+        <button class="tf-btn" data-period="30d" type="button">30д</button>
+        <button class="tf-btn" data-period="1y" type="button">1р</button>
       </div>
     </section>
+
+    <div class="data-status"></div>
   </div>
 
   <!-- Модальное окно для кнопки + -->
@@ -575,13 +573,24 @@
   </div>
 
   <script>
+    /*
+      Mini App «Крипто-бурмалда».
+      All data comes only from our WebApi (ТП 2.2, 3.5) — never from CoinGecko directly.
+      Every response: { data, updated_at, is_stale }.
+    */
     const tg = window.Telegram?.WebApp;
     if (tg) {
       tg.ready();
       tg.expand();
     }
 
-    const BACKEND_API_URL = "";
+    // Same server as the page. For development with Live Server put the backend address here,
+    // e.g. "http://localhost:8000".
+    const API_BASE = "";
+
+    const CHART_PERIODS = ["1d", "7d", "30d", "1y"];
+    const SEARCH_DELAY_MS = 400;   // ТП 4.5: request 400 ms after the last keystroke
+    const SEARCH_MIN_LENGTH = 2;   // ТП 4.5
 
     const I18N = {
       uk: {
@@ -594,140 +603,267 @@
         emptyFav: "Натисніть +, щоб додати монети",
         notFound: "Нічого не знайдено",
         added: "Додано",
-        chartLoading: "Завантаження графіка..."
+        loading: "Завантаження...",
+        chartLoading: "Завантаження графіка...",
+        chartError: "Графік тимчасово недоступний",
+        minChars: "Введіть щонайменше 2 символи",
+        unavailable: "Сервіс курсів тимчасово недоступний",
+        openInTelegram: "Обране доступне, коли вікно відкрито з Telegram",
+        dataAsOf: "Дані станом на",
+        staleWarning: "⚠️ Сервіс курсів недоступний.",
+        periods: { "1d": "1д", "7d": "7д", "30d": "30д", "1y": "1р" }
       },
       en: {
         searchPlaceholder: "Search coin (BTC, ETH...)",
         searchTitle: "Search results:",
         topTitle: "Top 10 cryptocurrencies:",
-        favTitle: "Selected cryptocurrencies",
+        favTitle: "Favorite cryptocurrencies",
         modalTitle: "Add cryptocurrency",
         modalSearch: "Enter ticker or name...",
         emptyFav: "Tap + to add coins",
         notFound: "Nothing found",
         added: "Added",
-        chartLoading: "Loading chart..."
+        loading: "Loading...",
+        chartLoading: "Loading chart...",
+        chartError: "Chart is temporarily unavailable",
+        minChars: "Type at least 2 characters",
+        unavailable: "The rate service is temporarily unavailable",
+        openInTelegram: "Favorites are available when the window is opened from Telegram",
+        dataAsOf: "Data as of",
+        staleWarning: "⚠️ The rate service is unavailable.",
+        periods: { "1d": "1d", "7d": "7d", "30d": "30d", "1y": "1y" }
       }
     };
 
-    let currentLang = "uk";
-    let allCoins = [];
-    let favoriteIds = ["bitcoin", "ethereum", "toncoin"];
+    let currentLang = (tg?.initDataUnsafe?.user?.language_code || "").startsWith("en") ? "en" : "uk";
+    let topCoins = [];
+    let favCoins = [];
+    let favState = "loading";     // loading | ok | unauthorized | unavailable
+    let topState = "loading";     // loading | ok | unavailable
+    let searchResults = [];
+    let searchState = "idle";     // idle | short | loading | ok | unavailable
+    let modalResults = [];
+    let modalState = "idle";
     let selectedCoin = null;
-    let selectedDays = "1";
-    const chartCache = {};
+    let selectedPeriod = "1d";
+    const coinsById = {};
+    let lastStatus = null;        // { updated_at, is_stale } of the latest data shown
 
-    const FALLBACK_COINS = [
-      { id: "bitcoin", symbol: "btc", name: "Bitcoin", current_price: 96400, price_change_percentage_24h: 2.35, market_cap: 1910000000000, total_volume: 38400000000, ath: 108268 },
-      { id: "ethereum", symbol: "eth", name: "Ethereum", current_price: 3420, price_change_percentage_24h: -1.12, market_cap: 412000000000, total_volume: 19200000000, ath: 4878 },
-      { id: "tether", symbol: "usdt", name: "Tether", current_price: 1.00, price_change_percentage_24h: 0.01, market_cap: 138000000000, total_volume: 62000000000, ath: 1.32 },
-      { id: "solana", symbol: "sol", name: "Solana", current_price: 215.4, price_change_percentage_24h: 5.48, market_cap: 102000000000, total_volume: 6800000000, ath: 263 },
-      { id: "binancecoin", symbol: "bnb", name: "BNB", current_price: 685.1, price_change_percentage_24h: 0.84, market_cap: 98500000000, total_volume: 2100000000, ath: 788 },
-      { id: "ripple", symbol: "xrp", name: "XRP", current_price: 2.41, price_change_percentage_24h: -2.05, market_cap: 137000000000, total_volume: 8900000000, ath: 3.40 },
-      { id: "dogecoin", symbol: "doge", name: "Dogecoin", current_price: 0.38, price_change_percentage_24h: 4.12, market_cap: 56000000000, total_volume: 4200000000, ath: 0.73 },
-      { id: "cardano", symbol: "ada", name: "Cardano", current_price: 1.05, price_change_percentage_24h: -0.67, market_cap: 37000000000, total_volume: 1400000000, ath: 3.09 },
-      { id: "toncoin", symbol: "ton", name: "Toncoin", current_price: 6.18, price_change_percentage_24h: 3.19, market_cap: 15700000000, total_volume: 420000000, ath: 8.25 },
-      { id: "avalanche-2", symbol: "avax", name: "Avalanche", current_price: 44.8, price_change_percentage_24h: 1.75, market_cap: 18300000000, total_volume: 790000000, ath: 144.96 }
-    ];
+    /* ================= WEBAPI ================= */
+
+    class ApiError extends Error {
+      constructor(status) {
+        super("API error " + status);
+        this.status = status;
+      }
+    }
+
+    async function api(path, options = {}) {
+      const headers = { "Content-Type": "application/json" };
+      if (tg?.initData) headers["X-Telegram-Init-Data"] = tg.initData;  // ТП 2.4: who the user is
+      let res;
+      try {
+        res = await fetch(API_BASE + path, { ...options, headers });
+      } catch (e) {
+        throw new ApiError(0);
+      }
+      if (!res.ok) throw new ApiError(res.status);
+      const json = await res.json();
+      if (json.updated_at) rememberStatus(json);
+      return json;
+    }
+
+    function rememberCoins(list) {
+      list.forEach((c) => { coinsById[c.id] = c; });
+    }
+
+    /* ================= STATUS LINE: «Дані станом на ГГ:ХХ» (ТЗ 3.1.1) ================= */
+
+    function rememberStatus(json) {
+      // Show the oldest time among what is on screen; stale data wins
+      if (!lastStatus || json.is_stale || (!lastStatus.is_stale && json.updated_at < lastStatus.updated_at)) {
+        lastStatus = { updated_at: json.updated_at, is_stale: json.is_stale };
+      }
+      renderStatus();
+    }
+
+    function formatTime(iso) {
+      const d = new Date(iso);
+      const today = new Date().toDateString() === d.toDateString();
+      const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      return today ? time : d.toLocaleDateString([], { day: "2-digit", month: "2-digit" }) + " " + time;
+    }
+
+    function renderStatus() {
+      const t = I18N[currentLang];
+      document.querySelectorAll(".data-status").forEach((el) => {
+        if (!lastStatus) {
+          el.textContent = "";
+          return;
+        }
+        const text = `${t.dataAsOf} ${formatTime(lastStatus.updated_at)}`;
+        el.textContent = lastStatus.is_stale ? `${t.staleWarning} ${text}` : text;
+        el.classList.toggle("stale", lastStatus.is_stale);
+      });
+    }
+
+    /* ================= FORMATTING ================= */
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (ch) => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+      ));
+    }
 
     function formatPrice(price) {
       if (price == null) return "$—";
       if (price >= 1) {
         return "$" + price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       }
-      return "$" + price.toFixed(4);
+      if (price >= 0.01) return "$" + price.toFixed(4);
+      return "$" + price.toFixed(8).replace(/0+$/, "");
     }
 
-    function formatCompactUSD(num) {
-      if (num == null) return "—";
-      if (num >= 1e12) return "$" + (num / 1e12).toFixed(2) + "T";
-      if (num >= 1e9) return "$" + (num / 1e9).toFixed(2) + "B";
-      if (num >= 1e6) return "$" + (num / 1e6).toFixed(2) + "M";
-      if (num >= 1e3) return "$" + (num / 1e3).toFixed(1) + "K";
-      return "$" + num.toFixed(2);
+    function formatChange(change) {
+      if (change == null) return { text: "—", cls: "" };
+      return { text: `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`, cls: change >= 0 ? "pos" : "neg" };
     }
 
-    async function fetchMarketData() {
+    /* ================= DATA LOADING ================= */
+
+    async function loadTop() {
+      topState = "loading";
       try {
-        const url = "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false";
-        const response = await fetch(url);
-        if (!response.ok) throw new Error("CoinGecko API error");
-        allCoins = await response.json();
-      } catch (err) {
-        allCoins = FALLBACK_COINS;
+        const json = await api("/api/coins/top?limit=10");
+        topCoins = json.data;
+        rememberCoins(topCoins);
+        topState = "ok";
+      } catch (e) {
+        topState = "unavailable";
       }
     }
 
-    async function loadUserFavorites() {
-      if (BACKEND_API_URL && tg?.initData) {
-        try {
-          const res = await fetch(`${BACKEND_API_URL}/api/favorites`, {
-            headers: { "Authorization": `tma ${tg.initData}` }
-          });
-          if (res.ok) {
-            const data = await res.json();
-            favoriteIds = data.favorites || [];
-            return;
-          }
-        } catch (e) {}
-      }
-
-      const saved = localStorage.getItem("crypto_monitor_favs");
-      if (saved) {
-        favoriteIds = JSON.parse(saved);
+    async function loadFavorites() {
+      favState = "loading";
+      try {
+        const json = await api("/api/favorites");
+        favCoins = json.data;
+        rememberCoins(favCoins);
+        favState = "ok";
+      } catch (e) {
+        favState = e.status === 401 ? "unauthorized" : "unavailable";
       }
     }
 
-    async function saveUserFavorites() {
-      localStorage.setItem("crypto_monitor_favs", JSON.stringify(favoriteIds));
-
-      if (BACKEND_API_URL && tg?.initData) {
-        await fetch(`${BACKEND_API_URL}/api/favorites`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `tma ${tg.initData}`
-          },
-          body: JSON.stringify({ favorites: favoriteIds })
+    async function changeFavorite(coinId, add) {
+      try {
+        const json = await api("/api/favorites", {
+          method: add ? "POST" : "DELETE",
+          body: JSON.stringify({ coin_id: coinId })
         });
+        favCoins = json.data;
+        rememberCoins(favCoins);
+        favState = "ok";
+      } catch (e) {
+        favState = e.status === 401 ? "unauthorized" : favState;
+        tg?.showAlert?.(I18N[currentLang][e.status === 401 ? "openInTelegram" : "unavailable"]);
       }
     }
 
-    function renderCoinList(containerId, coins, isRemovable = false) {
-      const container = document.getElementById(containerId);
-      const t = I18N[currentLang];
+    function isFavorite(coinId) {
+      return favCoins.some((c) => c.id === coinId);
+    }
 
-      if (!coins.length) {
-        container.innerHTML = `<div class="state-msg">${isRemovable ? t.emptyFav : t.notFound}</div>`;
+    async function loadLanguage() {
+      try {
+        const json = await api("/api/settings/language");
+        currentLang = json.data.language;
+      } catch (e) {
+        // outside Telegram: keep the language from Telegram / default
+      }
+    }
+
+    async function saveLanguage() {
+      try {
+        await api("/api/settings/language", {
+          method: "PUT",
+          body: JSON.stringify({ language: currentLang })
+        });
+      } catch (e) {
+        // not critical: the language still changes on screen
+      }
+    }
+
+    // Search with a delay; only the latest request is shown
+    function makeSearcher(onResult) {
+      let timer = null;
+      let seq = 0;
+      return (query) => {
+        clearTimeout(timer);
+        const q = query.trim();
+        if (!q) return onResult("idle", []);
+        if (q.length < SEARCH_MIN_LENGTH) return onResult("short", []);
+        onResult("loading", []);
+        timer = setTimeout(async () => {
+          const my = ++seq;
+          try {
+            const json = await api("/api/search?q=" + encodeURIComponent(q));
+            if (my !== seq) return;
+            rememberCoins(json.data);
+            onResult("ok", json.data);
+          } catch (e) {
+            if (my !== seq) return;
+            onResult("unavailable", []);
+          }
+        }, SEARCH_DELAY_MS);
+      };
+    }
+
+    /* ================= HOME SCREEN ================= */
+
+    function stateMessage(state, emptyText) {
+      const t = I18N[currentLang];
+      const text = {
+        loading: t.loading,
+        short: t.minChars,
+        unavailable: t.unavailable,
+        unauthorized: t.openInTelegram
+      }[state] || emptyText;
+      return `<div class="state-msg">${esc(text)}</div>`;
+    }
+
+    function renderCoinList(containerId, coins, state, emptyText, isRemovable = false) {
+      const container = document.getElementById(containerId);
+
+      if (state !== "ok" || !coins.length) {
+        container.innerHTML = stateMessage(state === "ok" ? "empty" : state, emptyText);
         return;
       }
 
       container.innerHTML = coins.map((coin, index) => {
-        const change = coin.price_change_percentage_24h ?? 0;
-        const sign = change >= 0 ? "+" : "";
-        const colorClass = change >= 0 ? "pos" : "neg";
+        const ch = formatChange(coin.change_24h);
         const removeHtml = isRemovable
-          ? `<button class="remove-btn" data-id="${coin.id}">&times;</button>`
+          ? `<button class="remove-btn" data-id="${esc(coin.id)}">&times;</button>`
           : "";
 
         return `
-          <div class="coin-row" data-coin-id="${coin.id}">
+          <div class="coin-row" data-coin-id="${esc(coin.id)}">
             <div class="coin-left">
               <span class="coin-rank">${index + 1}.</span>
-              <span>${coin.symbol.toUpperCase()}</span>
+              <span>${esc(coin.symbol)}</span>
             </div>
-            <div class="coin-change ${colorClass}">${sign}${change.toFixed(2)}%</div>
-            <div class="coin-price">${formatPrice(coin.current_price)}</div>
+            <div class="coin-change ${ch.cls}">${ch.text}</div>
+            <div class="coin-price">${formatPrice(coin.price)}</div>
             ${removeHtml}
           </div>
         `;
       }).join("");
 
-      // Переход на 2-ю страницу при клике на любую строку монеты
+      // Open the coin page when a row is tapped
       container.querySelectorAll(".coin-row").forEach((row) => {
         row.addEventListener("click", (e) => {
           if (e.target.closest(".remove-btn")) return;
-          const coin = allCoins.find((c) => c.id === row.dataset.coinId);
+          const coin = coinsById[row.dataset.coinId];
           if (coin) openDetailView(coin);
         });
       });
@@ -736,9 +872,7 @@
         container.querySelectorAll(".remove-btn").forEach((btn) => {
           btn.addEventListener("click", async (e) => {
             e.stopPropagation();
-            const id = btn.dataset.id;
-            favoriteIds = favoriteIds.filter((item) => item !== id);
-            await saveUserFavorites();
+            await changeFavorite(btn.dataset.id, false);
             renderAll();
           });
         });
@@ -746,7 +880,8 @@
     }
 
     function renderAll() {
-      const query = document.getElementById("search-input").value.trim().toLowerCase();
+      const t = I18N[currentLang];
+      const query = document.getElementById("search-input").value.trim();
       const searchCard = document.getElementById("search-results-card");
       const topCard = document.getElementById("top-card");
       const favCard = document.getElementById("fav-card");
@@ -755,127 +890,105 @@
         searchCard.classList.remove("hidden");
         topCard.classList.add("hidden");
         favCard.classList.add("hidden");
-
-        const matches = allCoins.filter(
-          (c) => c.symbol.toLowerCase().includes(query) || c.name.toLowerCase().includes(query)
-        );
-        renderCoinList("search-list", matches.slice(0, 20), false);
+        renderCoinList("search-list", searchResults, searchState, t.notFound);
       } else {
         searchCard.classList.add("hidden");
         topCard.classList.remove("hidden");
         favCard.classList.remove("hidden");
-
-        const top10 = allCoins.slice(0, 10);
-        const favCoins = favoriteIds
-          .map((id) => allCoins.find((c) => c.id === id))
-          .filter(Boolean);
-
-        renderCoinList("top-list", top10, false);
-        renderCoinList("fav-list", favCoins, true);
+        renderCoinList("top-list", topCoins, topState, t.notFound);
+        renderCoinList("fav-list", favCoins, favState, t.emptyFav, true);
       }
+      renderStatus();
     }
 
-    /* ================= ВТОРАЯ СТРАНИЦА (ДЕТАЛИ МОЕНТЫ + ГРАФИК) ================= */
+    const runSearch = makeSearcher((state, results) => {
+      searchState = state;
+      searchResults = results;
+      renderAll();
+    });
+
+    /* ================= COIN PAGE + CHART ================= */
 
     function updateDetailStar() {
       if (!selectedCoin) return;
       const starBtn = document.getElementById("detail-star-btn");
-      const isFav = favoriteIds.includes(selectedCoin.id);
-      starBtn.textContent = isFav ? "★" : "☆";
-      starBtn.classList.toggle("active", isFav);
+      const fav = isFavorite(selectedCoin.id);
+      starBtn.textContent = fav ? "★" : "☆";
+      starBtn.classList.toggle("active", fav);
     }
 
-    function openDetailView(coin) {
+    function fillDetail(coin) {
+      document.getElementById("detail-ticker").textContent = coin.symbol;
+      document.getElementById("detail-name").textContent = coin.name;
+      document.getElementById("detail-price").textContent = formatPrice(coin.price);
+      const ch = formatChange(coin.change_24h);
+      const changeEl = document.getElementById("detail-change");
+      changeEl.textContent = ch.text;
+      changeEl.className = `detail-change ${ch.cls}`;
+    }
+
+    function setActivePeriod(period) {
+      document.querySelectorAll(".tf-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.period === period);
+      });
+    }
+
+    async function openDetailView(coin) {
       selectedCoin = coin;
-      selectedDays = "1";
+      selectedPeriod = "1d";
 
       document.getElementById("home-view").classList.add("hidden");
       document.getElementById("detail-view").classList.remove("hidden");
 
-      document.getElementById("detail-ticker").textContent = coin.symbol.toUpperCase();
-      document.getElementById("detail-name").textContent = coin.name;
-      document.getElementById("detail-price").textContent = formatPrice(coin.current_price);
-
-      const change = coin.price_change_percentage_24h ?? 0;
-      const changeEl = document.getElementById("detail-change");
-      changeEl.textContent = `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`;
-      changeEl.className = `detail-change ${change >= 0 ? "pos" : "neg"}`;
-
-      document.getElementById("detail-mcap").textContent = formatCompactUSD(coin.market_cap);
-      document.getElementById("detail-volume").textContent = formatCompactUSD(coin.total_volume);
-      document.getElementById("detail-ath").textContent = formatPrice(coin.ath);
-
+      fillDetail(coin);
       updateDetailStar();
+      setActivePeriod(selectedPeriod);
 
-      document.querySelectorAll(".tf-btn").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.days === "1");
-      });
+      if (tg?.BackButton) tg.BackButton.show();
 
-      if (tg?.BackButton) {
-        tg.BackButton.show();
+      loadAndRenderChart(coin.id, selectedPeriod);
+
+      // Fresh rate for this coin (Ф2)
+      try {
+        const json = await api("/api/coins/" + encodeURIComponent(coin.id));
+        if (selectedCoin && selectedCoin.id === coin.id) {
+          selectedCoin = json.data;
+          coinsById[coin.id] = json.data;
+          fillDetail(json.data);
+        }
+      } catch (e) {
+        // keep the values from the list
       }
-
-      loadAndRenderChart(coin.id, "1");
     }
 
     function closeDetailView() {
       selectedCoin = null;
       document.getElementById("detail-view").classList.add("hidden");
       document.getElementById("home-view").classList.remove("hidden");
-      if (tg?.BackButton) {
-        tg.BackButton.hide();
-      }
+      if (tg?.BackButton) tg.BackButton.hide();
       renderAll();
     }
 
-    // Резервный график вокруг текущей цены, если CoinGecko временно ограничит запросы
-    function generateFallbackSeries(coin, days) {
-      const count = 40;
-      const now = Date.now();
-      const spanMs = days === "max" ? 365 * 5 * 86400000 : Number(days) * 86400000;
-      const points = [];
-      let price = coin.current_price * (days === "max" ? 0.15 : 0.94);
-
-      for (let i = 0; i < count; i++) {
-        const t = now - spanMs + (spanMs * i) / (count - 1);
-        if (i === count - 1) {
-          price = coin.current_price;
-        } else {
-          const wave = Math.sin(i * 0.55) * 0.025 + Math.cos(i * 0.25) * 0.015;
-          price = price * (1 + wave) + (coin.current_price - price) * 0.08;
-        }
-        points.push([t, Math.max(price, 0.0001)]);
-      }
-      return points;
-    }
-
-    async function loadAndRenderChart(coinId, days) {
+    async function loadAndRenderChart(coinId, period) {
       const wrapper = document.getElementById("chart-wrapper");
-      wrapper.innerHTML = `<div class="state-msg">${I18N[currentLang].chartLoading}</div>`;
+      wrapper.innerHTML = `<div class="state-msg">${esc(I18N[currentLang].chartLoading)}</div>`;
 
-      const cacheKey = `${coinId}_${days}`;
-      let prices = chartCache[cacheKey];
-
-      if (!prices) {
-        try {
-          const url = `https://api.coingecko.com/api/v3/coins/${coinId}/market_chart?vs_currency=usd&days=${days}`;
-          const res = await fetch(url);
-          if (!res.ok) throw new Error("Chart API limit");
-          const data = await res.json();
-          prices = data.prices;
-          chartCache[cacheKey] = prices;
-        } catch (err) {
-          prices = generateFallbackSeries(selectedCoin, days);
-        }
+      try {
+        const json = await api(`/api/coins/${encodeURIComponent(coinId)}/chart?period=${period}`);
+        if (!selectedCoin || selectedCoin.id !== coinId || selectedPeriod !== period) return;
+        drawSvgChart(json.data.map((p) => [p.timestamp, p.price]), period);
+      } catch (e) {
+        if (!selectedCoin || selectedCoin.id !== coinId || selectedPeriod !== period) return;
+        wrapper.innerHTML = `<div class="state-msg">${esc(I18N[currentLang].chartError)}</div>`;
+        document.getElementById("chart-date-label").textContent = "—";
+        document.getElementById("chart-price-label").textContent = "—";
       }
-
-      drawSvgChart(prices, days);
     }
 
-    function drawSvgChart(prices, days) {
+    function drawSvgChart(prices, period) {
       const wrapper = document.getElementById("chart-wrapper");
       if (!prices || prices.length < 2) {
-        wrapper.innerHTML = `<div class="state-msg">${I18N[currentLang].notFound}</div>`;
+        wrapper.innerHTML = `<div class="state-msg">${esc(I18N[currentLang].chartError)}</div>`;
         return;
       }
 
@@ -922,10 +1035,10 @@
 
       const formatTs = (ts) => {
         const d = new Date(ts);
-        if (days === "1") {
+        if (period === "1d") {
           return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         }
-        return d.toLocaleDateString([], { day: "2-digit", month: "short", year: days === "max" ? "2-digit" : undefined });
+        return d.toLocaleDateString([], { day: "2-digit", month: "short", year: period === "1y" ? "2-digit" : undefined });
       };
 
       dateLabel.textContent = formatTs(lastPoint.ts);
@@ -957,41 +1070,52 @@
       svg.addEventListener("pointerdown", (e) => handlePointer(e.clientX));
     }
 
+    /* ================= LANGUAGE ================= */
+
     function applyLanguage() {
       const t = I18N[currentLang];
-      document.getElementById("lang-label").textContent = currentLang.toUpperCase();
+      document.documentElement.lang = currentLang;
+      document.getElementById("lang-label").textContent = currentLang === "uk" ? "UA" : "EN";
       document.getElementById("search-input").placeholder = t.searchPlaceholder;
       document.getElementById("search-title").textContent = t.searchTitle;
       document.getElementById("top-title").textContent = t.topTitle;
       document.getElementById("fav-title").textContent = t.favTitle;
       document.getElementById("modal-title").textContent = t.modalTitle;
       document.getElementById("modal-search").placeholder = t.modalSearch;
+      document.querySelectorAll(".tf-btn").forEach((btn) => {
+        btn.textContent = t.periods[btn.dataset.period];
+      });
       renderAll();
+      if (!document.getElementById("modal-backdrop").classList.contains("hidden")) renderModalList();
     }
 
-    function renderModalList() {
-      const q = document.getElementById("modal-search").value.trim().toLowerCase();
-      const list = document.getElementById("modal-list");
-      const filtered = allCoins.filter(
-        (c) => c.symbol.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
-      );
+    /* ================= "ADD TO FAVORITES" WINDOW ================= */
 
-      list.innerHTML = filtered.slice(0, 20).map((coin) => {
-        const alreadyAdded = favoriteIds.includes(coin.id);
-        return `
-          <div class="modal-item" data-id="${coin.id}">
-            <span><strong>${coin.symbol.toUpperCase()}</strong> — ${coin.name}</span>
-            <span>${alreadyAdded ? I18N[currentLang].added : "+"}</span>
+    function renderModalList() {
+      const t = I18N[currentLang];
+      const list = document.getElementById("modal-list");
+      const query = document.getElementById("modal-search").value.trim();
+      // Before typing, offer the top coins
+      const items = query ? modalResults : topCoins;
+      const state = query ? modalState : topState;
+
+      if (state !== "ok" || !items.length) {
+        list.innerHTML = stateMessage(state === "ok" ? "empty" : state, t.notFound);
+        return;
+      }
+
+      list.innerHTML = items.map((coin) => `
+          <div class="modal-item" data-id="${esc(coin.id)}">
+            <span><strong>${esc(coin.symbol)}</strong> — ${esc(coin.name)}</span>
+            <span>${isFavorite(coin.id) ? esc(t.added) : "+"}</span>
           </div>
-        `;
-      }).join("");
+        `).join("");
 
       list.querySelectorAll(".modal-item").forEach((item) => {
         item.addEventListener("click", async () => {
           const id = item.dataset.id;
-          if (!favoriteIds.includes(id)) {
-            favoriteIds.push(id);
-            await saveUserFavorites();
+          if (!isFavorite(id)) {
+            await changeFavorite(id, true);
             renderAll();
             renderModalList();
           }
@@ -999,43 +1123,43 @@
       });
     }
 
-    /* События */
+    const runModalSearch = makeSearcher((state, results) => {
+      modalState = state;
+      modalResults = results;
+      renderModalList();
+    });
+
+    /* ================= EVENTS ================= */
+
     document.getElementById("lang-btn").addEventListener("click", () => {
       currentLang = currentLang === "uk" ? "en" : "uk";
       applyLanguage();
+      saveLanguage();  // ТЗ 3.1.2: the choice is saved, same as /lang in the bot
     });
 
-    document.getElementById("search-input").addEventListener("input", renderAll);
+    document.getElementById("search-input").addEventListener("input", (e) => runSearch(e.target.value));
 
     document.getElementById("back-btn").addEventListener("click", closeDetailView);
-    if (tg?.BackButton) {
-      tg.BackButton.onClick(closeDetailView);
-    }
+    if (tg?.BackButton) tg.BackButton.onClick(closeDetailView);
 
     document.getElementById("detail-star-btn").addEventListener("click", async () => {
       if (!selectedCoin) return;
-      const id = selectedCoin.id;
-      if (favoriteIds.includes(id)) {
-        favoriteIds = favoriteIds.filter((item) => item !== id);
-      } else {
-        favoriteIds.push(id);
-      }
+      await changeFavorite(selectedCoin.id, !isFavorite(selectedCoin.id));
       updateDetailStar();
-      await saveUserFavorites();
     });
 
     document.querySelectorAll(".tf-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (!selectedCoin) return;
-        selectedDays = btn.dataset.days;
-        document.querySelectorAll(".tf-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        loadAndRenderChart(selectedCoin.id, selectedDays);
+        selectedPeriod = btn.dataset.period;
+        setActivePeriod(selectedPeriod);
+        loadAndRenderChart(selectedCoin.id, selectedPeriod);
       });
     });
 
     document.getElementById("open-modal-btn").addEventListener("click", () => {
       document.getElementById("modal-backdrop").classList.remove("hidden");
+      document.getElementById("modal-search").value = "";
       renderModalList();
     });
 
@@ -1043,12 +1167,13 @@
       document.getElementById("modal-backdrop").classList.add("hidden");
     });
 
-    document.getElementById("modal-search").addEventListener("input", renderModalList);
+    document.getElementById("modal-search").addEventListener("input", (e) => runModalSearch(e.target.value));
 
     (async function init() {
       applyLanguage();
-      await fetchMarketData();
-      await loadUserFavorites();
+      await loadLanguage();
+      applyLanguage();
+      await Promise.all([loadTop(), loadFavorites()]);
       renderAll();
     })();
   </script>
