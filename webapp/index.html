@@ -122,14 +122,12 @@
       border-color: var(--accent);
     }
 
-    .logo-box {
-      font-weight: 800;
-      font-size: 14px;
-      letter-spacing: 0.5px;
-      padding: 6px 10px;
-      border: 1.5px dashed var(--border);
-      border-radius: 10px;
-      color: var(--hint);
+    .logo-img {
+      height: 36px;
+      width: auto;
+      max-width: 110px;
+      object-fit: contain;
+      border-radius: 8px;
       flex-shrink: 0;
     }
 
@@ -472,7 +470,7 @@
         <input id="search-input" type="text" placeholder="Пошук монети (BTC, ETH...)" autocomplete="off" />
       </div>
 
-      <div class="logo-box">LOGO</div>
+      <img src="logo.png" alt="Logo" class="logo-img" />
     </header>
 
     <hr class="divider" />
@@ -521,7 +519,7 @@
 
       <button id="detail-star-btn" class="icon-btn star-btn" type="button" title="В обране">☆</button>
 
-      <div class="logo-box">LOGO</div>
+      <img src="logo.png" alt="Logo" class="logo-img" />
     </header>
 
     <hr class="divider" />
