@@ -1,90 +1,123 @@
-# Крипто-монітор
+# Крипто-бурмалда
 
 Telegram-бот із вбудованим вікном (Telegram Mini App) для перегляду курсів криптовалют.
-Дані — [CoinGecko API](https://docs.coingecko.com).
+Дані — [CoinGecko API](https://docs.coingecko.com). Проєкт реалізує ТЗ і технічний проєкт «Крипто-бурмалда».
 
-**Команда:** Крюков Дмитро Олегович, Прокопчук Іван Сергійович
+**Команда:** Крюков Дмитро Олегович (бот, сервер), Прокопчук Іван Сергійович (Mini App)
 
-## Структура
+## Структура (ТП 2.3)
 
 ```
 crypto-monitor/
-├── backend/            # бот + сервер
-│   ├── main.py         # точка входу: запускає бота і сервер разом
-│   ├── config.py       # налаштування з .env
-│   ├── coingecko.py    # запити до CoinGecko + кеш (5 хв)
-│   ├── bot_handlers.py # команди бота
-│   └── api.py          # API для Mini App
-├── webapp/             # вікно Mini App (HTML/CSS/JS)
-│   ├── index.html
-│   ├── style.css
-│   ├── app.js
-│   └── mock-data.json  # тестові дані, якщо сервер не запущено
+├── backend/
+│   ├── main.py              точка входу: бот + вебсервер
+│   ├── config.py            налаштування з .env
+│   ├── bot_handlers.py      команди бота
+│   ├── api.py               WebApi для Mini App
+│   ├── models.py            класи даних
+│   ├── services/
+│   │   ├── coin_service.py      курси, пошук, графік, кеш/резервні дані
+│   │   ├── favorites_service.py обрані монети
+│   │   └── i18n.py              локалізація
+│   ├── data/
+│   │   ├── coingecko_client.py  запити до CoinGecko
+│   │   ├── cache.py             кеш у пам’яті (5 хв)
+│   │   └── repository.py        база даних SQLite
+│   └── locales/  uk.json, en.json
+├── webapp/   index.html, style.css, app.js, mock-data.json
 ├── .env.example
 └── requirements.txt
 ```
 
 ## Запуск
 
-1. Встановити Python 3.11+.
-2. Створити віртуальне середовище й встановити залежності:
+1. Python 3.11+, потім:
    ```bash
    python -m venv venv
-   # Windows:  venv\Scripts\activate
-   # macOS/Linux:  source venv/bin/activate
+   venv\Scripts\activate          # macOS/Linux: source venv/bin/activate
    pip install -r requirements.txt
    ```
-3. Скопіювати `.env.example` у `.env` і заповнити:
-   - `BOT_TOKEN` — у [@BotFather](https://t.me/BotFather) створити бота командою `/newbot`;
-   - `COINGECKO_API_KEY` — безкоштовний Demo-ключ на coingecko.com.
-4. Запустити з кореня проєкту:
+2. Скопіювати `.env.example` у `.env` і заповнити `BOT_TOKEN` (від @BotFather) та `COINGECKO_API_KEY` (Demo-ключ).
+3. Запустити з кореня проєкту:
    ```bash
    python -m backend.main
    ```
-5. Написати боту `/start`, `/price btc`, `/top`.
+   Під час першого запуску створюється файл бази `bot.db` (він у `.gitignore`).
 
-### Mini App
+### Mini App у Telegram
 
-Telegram відкриває Mini App лише за HTTPS-адресою. Під час розробки:
+Telegram відкриває вікно лише за HTTPS-адресою. Під час розробки: `ngrok http 8000` → адресу `https://...ngrok-free.app` вписати в `WEBAPP_URL` у `.env` → перезапустити бота. З’явиться кнопка під `/start` і кнопка меню біля поля введення.
 
-1. Запустити бота (крок 4).
-2. В іншому терміналі: `ngrok http 8000`.
-3. Отриману адресу `https://....ngrok-free.app` вписати в `WEBAPP_URL` у `.env` і перезапустити бота.
-4. У боті з'явиться кнопка «Відкрити Крипто-монітор».
+### Розробка вікна в браузері
 
-Щоб просто подивитися верстку в браузері без бота: `python -m backend.main` і відкрити http://localhost:8000.
-Або без сервера взагалі: у папці `webapp` виконати `python -m http.server` і відкрити http://localhost:8000 (підтягнуться дані з `mock-data.json`).
+- Запустити бота (`python -m backend.main`) і відкрити http://localhost:8000 — вікно отримує реальні дані.
+- Або відкрити `webapp/index.html` через Live Server — тоді дані з `mock-data.json`.
+- Особисті запити (обране, мова) поза Telegram відхиляються (401). Для розробки можна вписати свій Telegram ID у `DEV_TELEGRAM_ID` у `.env`. **У робочій версії залишати порожнім.**
 
-## API для Mini App
+## Команди бота (ТП 5.1)
 
-| Запит | Відповідь |
+| Команда | Що робить |
 |---|---|
-| `GET /api/coins?limit=10` | список монет: `id, symbol, name, image, price, change_24h` |
-| `GET /api/price/{coin}` | `id, price, change_24h` (coin — `btc` або `bitcoin`) |
+| `/start` | вітання, коротка інструкція, кнопка вікна |
+| `/help` | міні-інструкція |
+| `/price <запит>` | курс і зміна за 24 год; пошук за частковим збігом (`/price bitc`), інші збіги кнопками, «☆ До обраних» |
+| `/top` | 10 найпопулярніших монет |
+| `/fav` | обрані монети з курсами, кнопки ✕ для видалення |
+| `/lang` | українська / English |
+
+## WebApi для Mini App (ТП 3.5)
+
+Усі відповіді мають формат:
+
+```json
+{ "data": ..., "updated_at": "2026-12-07T14:35:00Z", "is_stale": false }
+```
+
+`updated_at` — коли дані отримано з CoinGecko; `is_stale: true` — API недоступний, показано останні збережені дані. За цими полями вікно виводить «Дані станом на ГГ:ХХ».
+
+| Метод | Адреса | `data` |
+|---|---|---|
+| GET | `/api/coins/top?limit=20` | список монет |
+| GET | `/api/search?q=bitc` | до 5 монет, найкращий збіг першим (порожній список — нічого не знайдено) |
+| GET | `/api/coins/{id}` | одна монета |
+| GET | `/api/coins/{id}/chart?period=7d` | точки графіка; `period`: `1d`, `7d`, `30d`, `1y` |
+| GET | `/api/favorites` | обрані монети з курсами |
+| POST | `/api/favorites` + тіло `{"coin_id": "bitcoin"}` | оновлений список обраних |
+| DELETE | `/api/favorites` + тіло `{"coin_id": "bitcoin"}` | оновлений список обраних |
+| GET | `/api/settings/language` | `{"language": "uk"}` |
+| PUT | `/api/settings/language` + тіло `{"language": "en"}` | `{"language": "en"}` |
+
+Монета: `{ "id", "symbol", "name", "image", "price", "change_24h" }`. Точка графіка: `{ "timestamp" (мс), "price" }`.
+
+Запити до обраного й мови мають заголовок `X-Telegram-Init-Data: Telegram.WebApp.initData` — за ним сервер визначає користувача.
+
+Помилки: `400` — закороткий запит / неправильний період / мова, `401` — немає даних Telegram, `404` — монету не знайдено, `503` — API недоступний і збережених даних немає.
 
 ## Як працюємо з Git
 
 - `main` — завжди робоча версія.
 - Кожна задача — окрема гілка: `git checkout -b feature/назва`.
-- Готово → `git push` → Pull Request на GitHub → інший учасник переглядає → merge.
+- Готово → `git push` → Pull Request → інший учасник переглядає → merge.
 
 ## Задачі
 
 **Бот і сервер**
-- [x] `/start`, `/help`, `/price`, `/top`
-- [x] Кеш запитів до CoinGecko
-- [ ] Конвертер `/convert 0.5 btc usd`
-- [ ] База даних (користувачі, сповіщення)
-- [ ] Цінові сповіщення + фонова перевірка раз на 5 хв
-- [ ] API для графіка ціни
+- [x] Курс і зміна за добу, список популярних монет
+- [x] Пошук за частковим збігом, «нічого не знайдено»
+- [x] Обране (БД SQLite)
+- [x] Локалізація uk / en
+- [x] Міні-інструкція
+- [x] Кеш 5 хв і резервні дані з часом актуальності
+- [x] WebApi для вікна, графік ціни
 
 **Mini App**
-- [x] Список монет із пошуком
-- [ ] Сторінка монети (натиснув на монету → деталі)
-- [ ] Конвертер
-- [ ] Графік ціни (Chart.js)
-- [ ] Форма створення сповіщення
+- [ ] Перейти на формат `{data, updated_at, is_stale}` і адресу `/api/coins/top`
+- [ ] Рядок «Дані станом на ГГ:ХХ»
+- [ ] Пошук через `/api/search` + «нічого не знайдено»
+- [ ] Сторінка монети з графіком (Chart.js), періоди 1д/7д/30д/1р
+- [ ] Екран «Обране», кнопка додавання/видалення
+- [ ] Перемикач мови UA / EN
 
 **Загальне**
-- [ ] Тестування
+- [ ] Тестування за таблицею 7.1 ТП
 - [ ] Презентація до захисту
